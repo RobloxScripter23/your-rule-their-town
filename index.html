@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloverwick — Your Rule, Their Town</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+  <style>
+    :root { --bg: #0f1c18; --panel: #162923; --border: #26453b; --text: #ecfdf5; --muted: #86efac; --accent: #34d399; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+    main { flex: 1; max-width: 900px; width: 100%; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], select { flex: 1; min-width: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.95rem; }
+    button { background: var(--accent); color: #064e3b; border: none; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .residents { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+    .resident { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.85rem; }
+    .resident strong { display: block; color: var(--muted); }
+    .log { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .entry { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 6px; padding: 12px; font-size: 0.92rem; line-height: 1.5; white-space: pre-wrap; }
+    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    footer { text-align: center; padding: 12px 24px 20px; color: #a7f3d0; font-size: 0.8rem; }
+    footer img { height: 26px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Cloverwick</h1>
+      <p>Make a rule for a tiny town and watch its AI residents live with it</p>
+    </div>
+    <polli-connect id="connect"></polli-connect>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="row">
+        <input id="ruleInput" type="text" placeholder="Pass a rule (e.g. Everyone must swap hats at noon)" value="Every Tuesday, all payments must be made in compliments." />
+        <select id="model" style="flex:0;min-width:210px;">
+          <option value="openai/gpt-5.4-nano">openai/gpt-5.4-nano (quest credit)</option>
+          <option value="openai">openai</option>
+        </select>
+        <button id="enactBtn">Enact Rule / Next Day</button>
+      </div>
+      <div id="status" class="status">Day <span id="dayNum">0</span> — Sign in with Pollinations above to simulate Cloverwick on your own balance / quest credit.</div>
+      <div class="residents">
+        <div class="resident"><strong>Mayor Moss</strong>Keeps order and loves decrees.</div>
+        <div class="resident"><strong>Bram (Baker)</strong>Sells sourdough and gossips.</div>
+        <div class="resident"><strong>Iris (Tinkerer)</strong>Builds strange gadgets.</div>
+        <div class="resident"><strong>Old Pip (Ferryman)</strong>Suspicious of every new rule.</div>
+        <div class="resident"><strong>Tessa (Teen)</strong>Finds loopholes immediately.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0;font-size:1.05rem;">Town Chronicle</h2>
+      <div id="log" class="log">
+        <div class="entry">Cloverwick is peaceful. Pass your first rule above to see what happens!</div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Runs entirely in your browser with Pollinations as its only backend.<br />
+    <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener">
+      <img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai" />
+    </a>
+  </footer>
+
+  <script>
+    const connectEl = document.getElementById("connect");
+    const ruleInput = document.getElementById("ruleInput");
+    const modelEl = document.getElementById("model");
+    const enactBtn = document.getElementById("enactBtn");
+    const statusEl = document.getElementById("status");
+    const dayNumEl = document.getElementById("dayNum");
+    const logEl = document.getElementById("log");
+
+    let day = 0;
+    let history = [];
+
+    enactBtn.addEventListener("click", async () => {
+      const key = connectEl && connectEl.apiKey ? connectEl.apiKey : "";
+      if (!key) {
+        statusEl.textContent = "Please sign in with Pollinations first.";
+        return;
+      }
+      const rule = ruleInput.value.trim();
+      if (!rule) return;
+
+      enactBtn.disabled = true;
+      day += 1;
+      dayNumEl.textContent = String(day);
+      statusEl.textContent = "Simulating Day " + day + " in Cloverwick...";
+
+      try {
+        const res = await fetch("https://gen.pollinations.ai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + key
+          },
+          body: JSON.stringify({
+            model: modelEl.value,
+            temperature: 0.9,
+            messages: [
+              {
+                role: "system",
+                content: "You simulate the tiny fictional town of Cloverwick with 5 residents: Mayor Moss, Bram (baker), Iris (tinkerer), Old Pip (ferryman), and Tessa (loophole-loving teen). Each day, narrate in 3-5 lively sentences how the town reacts to the player's latest rule, including at least one funny or unexpected side effect. Keep it concise and witty."
+              },
+              ...history.slice(-4),
+              { role: "user", content: `Day ${day}. Active rule: "${rule}". What happens today in Cloverwick?` }
+            ]
+          })
+        });
+        if (!res.ok) throw new Error(res.status + " " + (await res.text()).slice(0, 200));
+        const data = await res.json();
+        const story = data.choices?.[0]?.message?.content?.trim() || "The town goes strangely quiet.";
+        history.push({ role: "user", content: `Day ${day} rule: ${rule}` });
+        history.push({ role: "assistant", content: story });
+
+        const entry = document.createElement("div");
+        entry.className = "entry";
+        entry.textContent = `Day ${day} — Rule: "${rule}"\n${story}`;
+        logEl.prepend(entry);
+        statusEl.textContent = `Day ${day} complete. Change the rule or click again to advance!`;
+      } catch (err) {
+        statusEl.textContent = "Error: " + err.message;
+      } finally {
+        enactBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
